@@ -17,7 +17,7 @@ For each happy path, `NN <Title>.mp4` in the output folder, plus `README.txt` li
 - A cursor dot glides to each control, scrolls smoothly to anything off screen and ripples on click.
 - Captions sit in a band under the app, so they never cover a toast, a sticky bar or a dialog button, with the acting person or role at the left of the band.
 - Every caption stays up long enough to read before the next one replaces it, and with narration the video waits for each spoken line to finish, so the voice and the screen never drift apart.
-- The video fades in from black, the title card dissolves into the app, captions dip out and in while the person label holds steady, and the end card fades to black with the voice.
+- The video opens on the title card itself, never a black frame, and carries that card as its cover image, so a file browser or a chat preview shows the title. A cover that averages under 45 of 255 in brightness prints a warning, because a very dark title card still looks black in a small preview; give the theme a lighter `cardBg` or `cardColours`. The title card dissolves into the app, captions dip out and in while the person label holds steady, and the end card fades to black with the voice.
 - When the spec has `music`, a calm instrumental bed plays under the narration, dips while the voice speaks and fades in and out with the video.
 
 Each take also leaves, under `<out>/.takes/<slug>/`, a `storyboard/` folder with one still per card (once it has faded in) and one per caption (taken just before the caption changes), with a `storyboard.txt` index, plus `review/` stills every 10 seconds from the title card on.
@@ -94,7 +94,7 @@ Title, mid (`card` steps) and end cards are drawn from the spec's `theme`. Left 
 
 ```js
 theme: {
-  cardColours: ["#1e1b4b", "#0f172a"], // a gradient between brand colours; end it in bandBg so the card runs into the band
+  cardColours: ["#4338ca", "#1e1b4b"], // a gradient between brand colours; end it in bandBg so the card runs into the band, but keep it mid-tone so a small preview does not read as black
   cardAngle: 135,
   cardTexture: "grid",   // "grid", "dots" or "noise", faint and fading towards the edges; "none" by default
   cardAccent: "#38bdf8", // a short rule above the kicker, the kicker's colour and cardShape
@@ -108,7 +108,7 @@ theme: {
 },
 ```
 
-- When the demo is for the target app's own brand, derive the theme from the app rather than inventing one. Read its CSS custom properties (`getComputedStyle(document.documentElement)` on a loaded page lists them), its brand or design tokens file, the fonts it embeds (an `@font-face` rule, a font file in its assets, or the Google Fonts link it loads) and its logo (the header image, an SVG in its assets or the favicon at a larger size). Take the background colours for `cardColours` and `bandBg` from its darkest surface tones, `cardAccent` from its primary colour, and `font` and `fontCss` from its typeface, then check the title card still for contrast.
+- When the demo is for the target app's own brand, derive the theme from the app rather than inventing one. Read its CSS custom properties (`getComputedStyle(document.documentElement)` on a loaded page lists them), its brand or design tokens file, the fonts it embeds (an `@font-face` rule, a font file in its assets, or the Google Fonts link it loads) and its logo (the header image, an SVG in its assets or the favicon at a larger size). Take `bandBg` from its darkest surface tone and the `cardColours` from its brand tones, dark enough for the white title text but above the dark cover warning (average brightness 45 of 255), `cardAccent` from its primary colour, and `font` and `fontCss` from its typeface, then check the title card still for contrast.
 - Keep it tasteful. Use one accent, at most one texture and one shape, and let the title carry the card. When no brand is given, stay neutral and leave the card fields unset.
 - `cardBg`, when the spec sets it, is any CSS background and wins over `cardColours`. The logo is embedded as a data URI, so it shows over a served app's page too.
 
@@ -150,7 +150,7 @@ or from `--chapter "Chapter 2, How=how-setup,how-run"` (repeatable) and `--full 
 
 ## Transitions
 
-`transitions` (on by default) fades the video in from black and out at the end, fades cards in and out, dips each caption out and the next one in, and cross-fades the person label when it changes. When a path opens with a `goto`, the recorder loads that page first and lays the title card over it, so the card dissolves into the app instead of cutting from a blank page.
+`transitions` (on by default) opens the video on the title card and fades it out to black at the end, fades cards in and out, dips each caption out and the next one in, and cross-fades the person label when it changes. When a path opens with a `goto`, the recorder loads that page first and lays the title card over it, so the card dissolves into the app instead of cutting from a blank page.
 
 `--remux` rebuilds the MP4s of the named paths from their last takes, using `raw.webm` and `take.json`, so a change to the band, the fades or the audio mix needs no new recording. A change to a step, a caption or a spoken line does need one.
 
