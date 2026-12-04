@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { ffmpeg, duration } from "../lib/recorder.mjs";
+import { ffmpeg, duration, addCover } from "../lib/recorder.mjs";
 import { loadSpec, outDirOf, mmss } from "../lib/spec.mjs";
 
 function args(argv) {
@@ -67,7 +67,7 @@ function probe(file) {
   return { audio: /Audio:/.test(info), width: size ? Number(size[1]) : null, height: size ? Number(size[2]) : null };
 }
 
-// inputs: [{ file, cut? }]. A cut part ends with a short fade to black and to silence.
+// inputs: [{ file, cut? }]. A cut part ends with a short fade to black and to silence, and each later part fades in from them.
 // A part without sound gets silence, and every part is brought to the first one's size.
 function join(inputs, out) {
   const first = probe(inputs[0].file);
@@ -77,8 +77,12 @@ function join(inputs, out) {
     args.push("-i", p.file);
     const info = probe(p.file);
     const end = p.cut ?? duration(p.file);
-    const fade = p.cut ? `,fade=t=out:st=${Math.max(0, end - 0.6).toFixed(3)}:d=0.6` : "";
-    const afade = p.cut ? `,afade=t=out:st=${Math.max(0, end - 0.6).toFixed(3)}:d=0.6` : "";
+    // A take no longer fades in from black itself, so every part after the first fades in here;
+    // the first part keeps opening on its title card, which is also its cover.
+    const fadeIn = i > 0 ? ",fade=t=in:st=0:d=0.5" : "";
+    const afadeIn = i > 0 ? ",afade=t=in:st=0:d=0.3" : "";
+    const fade = fadeIn + (p.cut ? `,fade=t=out:st=${Math.max(0, end - 0.6).toFixed(3)}:d=0.6` : "");
+    const afade = afadeIn + (p.cut ? `,afade=t=out:st=${Math.max(0, end - 0.6).toFixed(3)}:d=0.6` : "");
     const fit = first.width && (info.width !== first.width || info.height !== first.height)
       ? `,scale=${first.width}:${first.height}:force_original_aspect_ratio=decrease,pad=${first.width}:${first.height}:(ow-iw)/2:(oh-ih)/2` : "";
     graph.push(`[${i}:v]trim=0:${end.toFixed(3)},setpts=PTS-STARTPTS,fps=25,format=yuv420p${fit}${fade}[v${i}]`);
@@ -89,6 +93,7 @@ function join(inputs, out) {
   args.push("-filter_complex", graph.join(";"), "-map", "[v]", "-map", "[a]",
     "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out);
   execFileSync(bin, args);
+  addCover(out);
 }
 
 fs.mkdirSync(finalDir, { recursive: true });

@@ -97,6 +97,42 @@ export function frameAt(mp4, seconds, file, width = 1200) {
   execFileSync(ffmpeg(), ["-y", "-loglevel", "error", "-ss", Math.max(0, seconds).toFixed(2), "-i", mp4, "-frames:v", "1", "-vf", `scale=${width}:-1`, file]);
 }
 
+// Embeds a still from `seconds` in as the MP4's cover image, so players and file
+// browsers that show a cover use the title card. The video stream is copied, not
+// re-encoded, and the file is replaced only once the new one is complete. The cover
+// is cosmetic, so a failure here warns and leaves the finished video as it was.
+export function addCover(mp4, seconds = 0.5) {
+  if (!/\.mp4$/i.test(mp4)) throw new Error(`addCover needs an .mp4 path, got ${mp4}`);
+  const cover = mp4.replace(/\.mp4$/i, ".cover.jpg");
+  const tmp = mp4.replace(/\.mp4$/i, ".cover-tmp.mp4");
+  try {
+    execFileSync(ffmpeg(), ["-y", "-loglevel", "error", "-ss", seconds.toFixed(2), "-i", mp4, "-frames:v", "1", "-q:v", "3", cover], { stdio: "pipe" });
+    execFileSync(ffmpeg(), ["-y", "-loglevel", "error", "-i", mp4, "-i", cover, "-map", "0", "-map", "1", "-c", "copy",
+      "-disposition:v:1", "attached_pic", "-movflags", "+faststart", tmp], { stdio: "pipe" });
+    const luma = meanLuma(cover);
+    fs.renameSync(tmp, mp4);
+    if (luma === null) {
+      console.warn("! could not measure the cover image brightness, so the dark preview check did not run");
+    } else if (luma < DARK_COVER_LUMA) {
+      console.warn(`! the cover image is very dark (average brightness ${luma.toFixed(0)} of 255), so a preview may look black; use a lighter title card colour in the theme`);
+    }
+  } catch (e) {
+    const detail = String(e.stderr || e.message).trim().split("\n").pop();
+    console.warn(`! the video is written, but its cover image was not embedded: ${detail}`);
+  } finally {
+    fs.rmSync(cover, { force: true });
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+// Average brightness of an image, 0 to 255, or null when ffmpeg does not report it.
+const DARK_COVER_LUMA = 45;
+function meanLuma(image) {
+  const r = spawnSync(ffmpeg(), ["-hide_banner", "-i", image, "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-f", "null", "-"], { encoding: "utf8" });
+  const m = r.status === 0 ? /lavfi\.signalstats\.YAVG=([\d.]+)/.exec(r.stdout || "") : null;
+  return m ? Number(m[1]) : null;
+}
+
 // `${env:NAME}` in a typed value reads the environment, so passwords and codes
 // never sit in a spec file. A missing variable is an error, not an empty string.
 export function resolveValue(v) {
@@ -264,7 +300,7 @@ export class Recorder {
     this.audio = []; // { t, file, text }
     this.voiceUntil = 0;
     this.gapMs = voice?.o.gapMs ?? 450;
-    // Fades from and to black, cards that fade in and out, and captions that cross-fade.
+    // Fades to black at the end, cards that fade in and out, and captions that cross-fade.
     this.fade = spec.transitions !== false;
     // A bed of music under the voice, rendered when the take is encoded, so --remux can add or change it.
     this.music = music ? musicOptions(spec.music, pathDef.music) : null;
@@ -375,7 +411,9 @@ export class Recorder {
       }
     }
     if (this.fade) {
-      graph.push(`[${v}]fade=t=in:st=0:d=0.5,fade=t=out:st=${Math.max(0, length - 0.8).toFixed(3)}:d=0.8[vout]`);
+      // No fade in from black: the take starts on the title card already fully
+      // shown, so its first frame is the title card, the same card the cover image shows.
+      graph.push(`[${v}]fade=t=out:st=${Math.max(0, length - 0.8).toFixed(3)}:d=0.8[vout]`);
       v = "vout";
     }
     let audio = false, voiceIn = null, musicIn = null;
@@ -417,6 +455,7 @@ export class Recorder {
     else args.push("-an");
     args.push("-c:v", "libx264", "-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-t", length.toFixed(3), mp4);
     execFileSync(bin, args);
+    addCover(mp4);
     const cards = this.cards.map((c) => ({ ...c, t: Math.max(0, c.t - trim) })).filter((c) => c.t < length);
     return { raw, mp4, segments, cards };
   }

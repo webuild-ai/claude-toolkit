@@ -9,5 +9,8 @@
     "kokoro-js": "1.2.1",
     "playwright": "1.64.1",
     "tone": "15.1.22"
+  },
+  "scripts": {
+    "test": "node --test test/cover.test.mjs"
   }
 }
