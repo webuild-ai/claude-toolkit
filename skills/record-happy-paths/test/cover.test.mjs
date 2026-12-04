@@ -43,6 +43,13 @@ test("a bright title card gets a cover and no warning", () => {
   assert.deepEqual(seen, []);
 });
 
+test("the dark warning switches on between average brightness 35 and 60", () => {
+  const below = clip("below.mp4", "color=c=0x161616", 2);
+  const above = clip("above.mp4", "color=c=0x333333", 2);
+  assert.equal(warnings(() => addCover(below)).length, 1);
+  assert.deepEqual(warnings(() => addCover(above)), []);
+});
+
 test("a clip shorter than the cover offset keeps its video and warns that no cover was embedded", () => {
   const file = clip("short.mp4", "color=c=0xe0e0ff", 0.2);
   const before = fs.readFileSync(file);
